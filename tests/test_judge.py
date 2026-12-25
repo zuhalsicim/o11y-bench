@@ -285,6 +285,7 @@ def test_evaluate_retries_incomplete_multi_criterion_replies(monkeypatch) -> Non
         [
             '<evaluation criterion_id="0"><quote>a</quote><score>1</score></evaluation>\n'
             '<evaluation criterion_id="1"><score>bad</score></evaluation>',
+            '<evaluation criterion_id="0"><score>0</score></evaluation>\n'
             '<evaluation criterion_id="1"><quote>b</quote><score>0.5</score>'
             "<explanation>partial</explanation></evaluation>",
         ]

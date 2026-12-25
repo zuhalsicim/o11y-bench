@@ -150,8 +150,6 @@ def evaluate_with_llm(
     criteria: dict[int, JudgeCriterion],
 ) -> dict[int, Evaluation]:
     """One judge call for every criterion. Raises JudgeError when nothing can be graded."""
-    if not criteria:
-        return {}
     from anthropic import Anthropic, APIError, BadRequestError
 
     model, effort = split_model(model_spec)
@@ -180,30 +178,25 @@ def evaluate_with_llm(
             ) as stream:
                 response = stream.get_final_message()
         except BadRequestError as exc:
+            if collected:
+                return collected
             raise JudgeError(f"judge request rejected: {exc}") from exc
         except APIError as exc:
             last_error = f"judge API error: {exc}"
         else:
             text = "".join(block.text for block in response.content if block.type == "text")
             parsed = parse_evaluations(text)
-            matched = {cid: evaluation for cid, evaluation in parsed.items() if cid in criteria}
-            collected.update(matched)
-            missing = [cid for cid in criteria if cid not in collected]
-            if not missing:
+            for cid, evaluation in parsed.items():
+                if cid in criteria:
+                    collected.setdefault(cid, evaluation)
+            missing_ids = ", ".join(str(cid) for cid in criteria if cid not in collected)
+            if not missing_ids:
                 return collected
-            missing_ids = ", ".join(str(cid) for cid in missing)
-            if matched:
-                last_error = (
-                    f"judge omitted parseable <evaluation> block(s) for criterion_id {missing_ids}"
-                )
-            elif parsed:
-                returned_ids = ", ".join(str(cid) for cid in sorted(parsed))
-                last_error = (
-                    "judge returned no parseable <evaluation> blocks for "
-                    f"criterion_id {missing_ids} (got {returned_ids})"
-                )
-            else:
-                last_error = "judge returned no parseable <evaluation> blocks"
+            last_error = (
+                f"judge returned no parseable <evaluation> blocks for criterion_id {missing_ids}"
+            )
+            if parsed:
+                last_error += f" (got {', '.join(str(cid) for cid in sorted(parsed))})"
             content = (
                 f"{request}\n\nRetry instruction: your previous reply could not be parsed for "
                 f"criterion_id {missing_ids}. "
